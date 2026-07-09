@@ -143,7 +143,15 @@ const applyResources = (delta = {}) => {
 };
 
 const rectContains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
-const inAny = (rects = [], x, y) => rects.some((rect) => rectContains(rect, x, y));
+const inAny = (rects, x, y) => {
+  if (!rects) return false;
+  // OPTIMIZATION: Use for loops instead of Array.prototype.some() and closures
+  // to avoid closure allocation overhead in hot loop.
+  for (let i = 0; i < rects.length; i += 1) {
+    if (rectContains(rects[i], x, y)) return true;
+  }
+  return false;
+};
 
 const tileKind = (map, x, y) => {
   if (inAny(map.tiles.roads, x, y)) return "road";
