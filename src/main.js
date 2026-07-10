@@ -495,12 +495,25 @@ const terrainRectHtml = (kind, rect) => (
 );
 
 const tileHtml = (map) => [
-  terrainRectHtml(map.tiles.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h }),
-  ...map.tiles.water.map((rect) => terrainRectHtml("water", rect)),
-  ...map.tiles.gardens.map((rect) => terrainRectHtml("garden", rect)),
-  ...map.tiles.plaza.map((rect) => terrainRectHtml("plaza", rect)),
-  ...map.tiles.roads.map((rect) => terrainRectHtml("road", rect))
+  terrainRectHtml(map.tiles?.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h }),
+  ...(map.tiles?.water || []).map((rect) => terrainRectHtml("water", rect)),
+  ...(map.tiles?.gardens || []).map((rect) => terrainRectHtml("garden", rect)),
+  ...(map.tiles?.plaza || []).map((rect) => terrainRectHtml("plaza", rect)),
+  ...(map.tiles?.roads || []).map((rect) => terrainRectHtml("road", rect))
 ].join("");
+
+// ⚡ Bolt: Cache static map elements (tiles, buildings, props) to prevent O(N) string generation on every frame render.
+const staticMapHtmlCache = new WeakMap();
+const getStaticMapHtml = (map) => {
+  if (staticMapHtmlCache.has(map)) return staticMapHtmlCache.get(map);
+  const cache = {
+    tiles: tileHtml(map),
+    buildings: (map.buildings || []).map(buildingHtml).join(""),
+    props: (map.props || []).map(propHtml).join("")
+  };
+  staticMapHtmlCache.set(map, cache);
+  return cache;
+};
 
 const buildingHtml = (building) => {
   const kind = classToken(building.kind, "block");
@@ -567,10 +580,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${getStaticMapHtml(map).tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${getStaticMapHtml(map).buildings}
+        ${getStaticMapHtml(map).props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
