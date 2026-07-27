@@ -543,6 +543,9 @@ const spriteHtml = (agent, className = "entity", opts = {}) => {
   `;
 };
 
+// OPTIMIZATION: Cache static map HTML layers to avoid string regeneration in hot loop
+const mapStaticHtmlCache = new WeakMap();
+
 const renderMap = () => {
   const map = getMap();
   const activeObjective = getActiveObjective();
@@ -567,10 +570,21 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
-        ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${(() => {
+          let cached = mapStaticHtmlCache.get(map);
+          if (!cached) {
+            cached = {
+              tiles: tileHtml(map),
+              buildings: map.buildings.map(buildingHtml).join(""),
+              props: map.props.map(propHtml).join("")
+            };
+            mapStaticHtmlCache.set(map, cached);
+          }
+          return `${cached.tiles}
+                  ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
+                  ${cached.buildings}
+                  ${cached.props}`;
+        })()}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
