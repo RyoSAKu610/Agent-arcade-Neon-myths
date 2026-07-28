@@ -143,7 +143,17 @@ const applyResources = (delta = {}) => {
 };
 
 const rectContains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
-const inAny = (rects = [], x, y) => rects.some((rect) => rectContains(rect, x, y));
+// ⚡ Bolt: Use for loops instead of Array.prototype.some() and closures
+// to avoid closure allocation overhead in hot loop.
+const inAny = (rects = [], x, y) => {
+  for (let i = 0; i < rects.length; i++) {
+    const rect = rects[i];
+    if (x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const tileKind = (map, x, y) => {
   if (inAny(map.tiles.roads, x, y)) return "road";
@@ -520,6 +530,22 @@ const propHtml = (prop) => {
   `;
 };
 
+// ⚡ Bolt: Cache static map HTML string chunks (tiles, buildings, props) to avoid
+// severe CPU and GC overhead from string re-generation on every render frame.
+const staticMapCache = new WeakMap();
+const getStaticMapHtml = (map) => {
+  let cached = staticMapCache.get(map);
+  if (!cached) {
+    cached = {
+      tiles: tileHtml(map),
+      buildings: map.buildings.map(buildingHtml).join(""),
+      props: map.props.map(propHtml).join("")
+    };
+    staticMapCache.set(map, cached);
+  }
+  return cached;
+};
+
 const spriteHtml = (agent, className = "entity", opts = {}) => {
   const spriteId = agent.spriteId || agent.id;
   const useLite = state.graphicsMode === "lite";
@@ -560,6 +586,10 @@ const renderMap = () => {
   const marker = activeObjective && activeObjective.mapId === map.id
     ? `<div class="quest-marker" style="--x:${activeObjective.target.x};--y:${activeObjective.target.y}"></div>`
     : "";
+
+  // ⚡ Bolt: Use cached static map HTML parts
+  const staticMapParts = getStaticMapHtml(map);
+
   return `
     <section class="map-stage map-${classToken(map.id)}" data-map-stage style="--map-sky:${map.theme.sky};--map-ground:${map.theme.ground};--map-accent:${map.theme.accent}">
       <div class="map-ui">
@@ -567,10 +597,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${staticMapParts.tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticMapParts.buildings}
+        ${staticMapParts.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
