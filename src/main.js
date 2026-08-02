@@ -520,6 +520,21 @@ const propHtml = (prop) => {
   `;
 };
 
+// ⚡ Bolt: Cache static map HTML (tiles, buildings, props) to avoid O(N) string generation and GC pauses on every frame
+// We cache these by Map object reference, ensuring O(1) retrieval for static layers.
+const mapStaticCache = new WeakMap();
+
+const getCachedMapHtml = (map) => {
+  if (mapStaticCache.has(map)) return mapStaticCache.get(map);
+  const html = {
+    tiles: tileHtml(map),
+    buildings: map.buildings.map(buildingHtml).join(""),
+    props: map.props.map(propHtml).join("")
+  };
+  mapStaticCache.set(map, html);
+  return html;
+};
+
 const spriteHtml = (agent, className = "entity", opts = {}) => {
   const spriteId = agent.spriteId || agent.id;
   const useLite = state.graphicsMode === "lite";
@@ -545,6 +560,7 @@ const spriteHtml = (agent, className = "entity", opts = {}) => {
 
 const renderMap = () => {
   const map = getMap();
+  const staticHtml = getCachedMapHtml(map);
   const activeObjective = getActiveObjective();
   const currentNpcIds = new Set(map.npcs.map((npc) => npc.agentId));
   const npcHtml = map.npcs.map((npc) => {
@@ -567,10 +583,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${staticHtml.tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticHtml.buildings}
+        ${staticHtml.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
