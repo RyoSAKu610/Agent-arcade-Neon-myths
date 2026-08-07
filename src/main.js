@@ -543,6 +543,19 @@ const spriteHtml = (agent, className = "entity", opts = {}) => {
   `;
 };
 
+// OPTIMIZATION: Memoize static map components to eliminate string generation and map allocations in hot loop
+const staticMapCache = new WeakMap();
+const getStaticMapHtml = (map) => {
+  if (staticMapCache.has(map)) return staticMapCache.get(map);
+  const result = {
+    tiles: tileHtml(map),
+    buildings: map.buildings.map(buildingHtml).join(""),
+    props: map.props.map(propHtml).join("")
+  };
+  staticMapCache.set(map, result);
+  return result;
+};
+
 const renderMap = () => {
   const map = getMap();
   const activeObjective = getActiveObjective();
@@ -560,6 +573,7 @@ const renderMap = () => {
   const marker = activeObjective && activeObjective.mapId === map.id
     ? `<div class="quest-marker" style="--x:${activeObjective.target.x};--y:${activeObjective.target.y}"></div>`
     : "";
+  const staticMap = getStaticMapHtml(map);
   return `
     <section class="map-stage map-${classToken(map.id)}" data-map-stage style="--map-sky:${map.theme.sky};--map-ground:${map.theme.ground};--map-accent:${map.theme.accent}">
       <div class="map-ui">
@@ -567,10 +581,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${staticMap.tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticMap.buildings}
+        ${staticMap.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
