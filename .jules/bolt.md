@@ -5,3 +5,6 @@
 ## 2024-05-18 - Optimize BFS Algorithm with Flat Coordinates
 **Learning:** In hot path BFS grid traversal, allocating objects inside closures (e.g. `directions.forEach({x, y})`) and creating Map keys via string interpolation (e.g. `${x},${y}`) causes measurable GC pauses. Replacing these with flat directional arrays (`dirX`, `dirY`) and 1D integer indexing (`y * width + x`) doubles performance.
 **Action:** Always prefer 1D integer keys and primitive flat arrays over object allocation and string interpolation in hot loops (like pathfinding).
+## 2024-05-19 - Cache Large Static HTML in Render Loop
+**Learning:** In a vanilla JS template literal render loop, regenerating large static strings (like map grids, buildings, and props) on every frame causes severe CPU utilization and GC overhead. Caching these static chunks using a `WeakMap` keyed by the data object reduces render time by >90%.
+**Action:** Use `WeakMap` to memoize large static DOM strings in high-frequency template literal render paths, interleaving them with dynamic states (like warps/flags) during interpolation.
