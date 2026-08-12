@@ -494,13 +494,18 @@ const terrainRectHtml = (kind, rect) => (
   `<div class="terrain tile-${kind}" style="--x:${rect.x};--y:${rect.y};--w:${rect.w};--h:${rect.h}"></div>`
 );
 
-const tileHtml = (map) => [
-  terrainRectHtml(map.tiles.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h }),
-  ...map.tiles.water.map((rect) => terrainRectHtml("water", rect)),
-  ...map.tiles.gardens.map((rect) => terrainRectHtml("garden", rect)),
-  ...map.tiles.plaza.map((rect) => terrainRectHtml("plaza", rect)),
-  ...map.tiles.roads.map((rect) => terrainRectHtml("road", rect))
-].join("");
+const tileHtml = (map) => {
+  let html = terrainRectHtml(map.tiles.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h });
+  const water = map.tiles?.water || [];
+  for (let i = 0; i < water.length; i++) html += terrainRectHtml("water", water[i]);
+  const gardens = map.tiles?.gardens || [];
+  for (let i = 0; i < gardens.length; i++) html += terrainRectHtml("garden", gardens[i]);
+  const plaza = map.tiles?.plaza || [];
+  for (let i = 0; i < plaza.length; i++) html += terrainRectHtml("plaza", plaza[i]);
+  const roads = map.tiles?.roads || [];
+  for (let i = 0; i < roads.length; i++) html += terrainRectHtml("road", roads[i]);
+  return html;
+};
 
 const buildingHtml = (building) => {
   const kind = classToken(building.kind, "block");
@@ -543,8 +548,34 @@ const spriteHtml = (agent, className = "entity", opts = {}) => {
   `;
 };
 
+// OPTIMIZATION: Memoize static map layers to avoid generating identical HTML
+// string chunks and objects on every frame loop. Reduces render overhead significantly.
+const staticMapCache = new WeakMap();
+
+const renderStaticLayers = (map) => {
+  let cached = staticMapCache.get(map);
+  if (!cached) {
+    let buildingsHtml = "";
+    const buildings = map.buildings || [];
+    for (let i = 0; i < buildings.length; i++) buildingsHtml += buildingHtml(buildings[i]);
+
+    let propsHtml = "";
+    const props = map.props || [];
+    for (let i = 0; i < props.length; i++) propsHtml += propHtml(props[i]);
+
+    cached = {
+      tiles: tileHtml(map),
+      buildings: buildingsHtml,
+      props: propsHtml
+    };
+    staticMapCache.set(map, cached);
+  }
+  return cached;
+};
+
 const renderMap = () => {
   const map = getMap();
+  const staticLayers = renderStaticLayers(map);
   const activeObjective = getActiveObjective();
   const currentNpcIds = new Set(map.npcs.map((npc) => npc.agentId));
   const npcHtml = map.npcs.map((npc) => {
@@ -567,10 +598,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${staticLayers.tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticLayers.buildings}
+        ${staticLayers.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
