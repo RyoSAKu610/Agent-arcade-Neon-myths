@@ -543,9 +543,27 @@ const spriteHtml = (agent, className = "entity", opts = {}) => {
   `;
 };
 
+const _memoStaticMapHtml = new WeakMap();
+
+const getStaticMapHtml = (map) => {
+  let cached = _memoStaticMapHtml.get(map);
+  if (!cached) {
+    // OPTIMIZATION: Memoize static UI elements for large maps to avoid
+    // O(Map Elements) string allocations and array iterations on every frame
+    cached = {
+      tiles: tileHtml(map),
+      buildings: map.buildings.map(buildingHtml).join(""),
+      props: map.props.map(propHtml).join("")
+    };
+    _memoStaticMapHtml.set(map, cached);
+  }
+  return cached;
+};
+
 const renderMap = () => {
   const map = getMap();
   const activeObjective = getActiveObjective();
+  const staticMapHtml = getStaticMapHtml(map);
   const currentNpcIds = new Set(map.npcs.map((npc) => npc.agentId));
   const npcHtml = map.npcs.map((npc) => {
     const agent = getAgent(npc.agentId);
@@ -567,10 +585,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${staticMapHtml.tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticMapHtml.buildings}
+        ${staticMapHtml.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
