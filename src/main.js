@@ -543,6 +543,8 @@ const spriteHtml = (agent, className = "entity", opts = {}) => {
   `;
 };
 
+const staticMapCache = new WeakMap();
+
 const renderMap = () => {
   const map = getMap();
   const activeObjective = getActiveObjective();
@@ -560,6 +562,20 @@ const renderMap = () => {
   const marker = activeObjective && activeObjective.mapId === map.id
     ? `<div class="quest-marker" style="--x:${activeObjective.target.x};--y:${activeObjective.target.y}"></div>`
     : "";
+
+  // BOLT OPTIMIZATION: Memoize static map chunks in render loop
+  // Memoize large, static HTML string chunks (like terrain grids, buildings, props) with a WeakMap keyed by the map object.
+  // This eliminates severe CPU and garbage collection overhead from re-generating strings on every frame.
+  let staticHtml = staticMapCache.get(map);
+  if (!staticHtml) {
+    staticHtml = {
+      tiles: tileHtml(map),
+      buildings: map.buildings.map(buildingHtml).join(""),
+      props: map.props.map(propHtml).join("")
+    };
+    staticMapCache.set(map, staticHtml);
+  }
+
   return `
     <section class="map-stage map-${classToken(map.id)}" data-map-stage style="--map-sky:${map.theme.sky};--map-ground:${map.theme.ground};--map-accent:${map.theme.accent}">
       <div class="map-ui">
@@ -567,10 +583,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${staticHtml.tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticHtml.buildings}
+        ${staticHtml.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
