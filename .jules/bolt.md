@@ -5,3 +5,7 @@
 ## 2024-05-18 - Optimize BFS Algorithm with Flat Coordinates
 **Learning:** In hot path BFS grid traversal, allocating objects inside closures (e.g. `directions.forEach({x, y})`) and creating Map keys via string interpolation (e.g. `${x},${y}`) causes measurable GC pauses. Replacing these with flat directional arrays (`dirX`, `dirY`) and 1D integer indexing (`y * width + x`) doubles performance.
 **Action:** Always prefer 1D integer keys and primitive flat arrays over object allocation and string interpolation in hot loops (like pathfinding).
+
+## 2026-08-10 - Memoize static HTML chunks in render loop
+**Learning:** Rebuilding large static HTML strings in a frequent render loop incurs severe CPU overhead.
+**Action:** Memoize static chunks using WeakMap keyed by object ref.

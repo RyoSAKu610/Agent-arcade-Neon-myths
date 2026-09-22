@@ -520,6 +520,22 @@ const propHtml = (prop) => {
   `;
 };
 
+// OPTIMIZATION: Memoize static map HTML chunks (tiles, buildings, props) to avoid
+// severe CPU/GC overhead of re-generating large strings on every render frame.
+const mapHtmlCache = new WeakMap();
+const getMapHtml = (map) => {
+  let cache = mapHtmlCache.get(map);
+  if (!cache) {
+    cache = {
+      tiles: tileHtml(map),
+      buildings: map.buildings.map(buildingHtml).join(""),
+      props: map.props.map(propHtml).join("")
+    };
+    mapHtmlCache.set(map, cache);
+  }
+  return cache;
+};
+
 const spriteHtml = (agent, className = "entity", opts = {}) => {
   const spriteId = agent.spriteId || agent.id;
   const useLite = state.graphicsMode === "lite";
@@ -567,10 +583,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${getMapHtml(map).tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${getMapHtml(map).buildings}
+        ${getMapHtml(map).props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
