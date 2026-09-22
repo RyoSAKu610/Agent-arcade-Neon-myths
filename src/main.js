@@ -143,14 +143,23 @@ const applyResources = (delta = {}) => {
 };
 
 const rectContains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
-const inAny = (rects = [], x, y) => rects.some((rect) => rectContains(rect, x, y));
+// OPTIMIZATION: Use for loop instead of Array.prototype.some to avoid closure
+// allocation overhead in frequently called collision functions.
+const inAny = (rects = [], x, y) => {
+  for (let i = 0; i < rects.length; i += 1) {
+    if (rectContains(rects[i], x, y)) return true;
+  }
+  return false;
+};
 
+// OPTIMIZATION: Use optional chaining and fallbacks for map data access
+// to avoid TypeErrors with sparse map data structures.
 const tileKind = (map, x, y) => {
-  if (inAny(map.tiles.roads, x, y)) return "road";
-  if (inAny(map.tiles.plaza, x, y)) return "plaza";
-  if (inAny(map.tiles.gardens, x, y)) return "garden";
-  if (inAny(map.tiles.water, x, y)) return "water";
-  return map.tiles.base || "grass";
+  if (inAny(map.tiles?.roads, x, y)) return "road";
+  if (inAny(map.tiles?.plaza, x, y)) return "plaza";
+  if (inAny(map.tiles?.gardens, x, y)) return "garden";
+  if (inAny(map.tiles?.water, x, y)) return "water";
+  return map.tiles?.base || "grass";
 };
 
 const isBlocked = (map, x, y) => {
@@ -494,13 +503,18 @@ const terrainRectHtml = (kind, rect) => (
   `<div class="terrain tile-${kind}" style="--x:${rect.x};--y:${rect.y};--w:${rect.w};--h:${rect.h}"></div>`
 );
 
+// OPTIMIZATION: Use optional chaining and fallback arrays for sparse map tiles.
 const tileHtml = (map) => [
-  terrainRectHtml(map.tiles.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h }),
-  ...map.tiles.water.map((rect) => terrainRectHtml("water", rect)),
-  ...map.tiles.gardens.map((rect) => terrainRectHtml("garden", rect)),
-  ...map.tiles.plaza.map((rect) => terrainRectHtml("plaza", rect)),
-  ...map.tiles.roads.map((rect) => terrainRectHtml("road", rect))
+  terrainRectHtml(map.tiles?.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h }),
+  ...(map.tiles?.water || []).map((rect) => terrainRectHtml("water", rect)),
+  ...(map.tiles?.gardens || []).map((rect) => terrainRectHtml("garden", rect)),
+  ...(map.tiles?.plaza || []).map((rect) => terrainRectHtml("plaza", rect)),
+  ...(map.tiles?.roads || []).map((rect) => terrainRectHtml("road", rect))
 ].join("");
+
+// OPTIMIZATION: Cache static HTML (tiles, buildings, props) to avoid
+// severe CPU and GC overhead from regenerating identical DOM strings on every frame.
+const staticMapHtmlCache = new WeakMap();
 
 const buildingHtml = (building) => {
   const kind = classToken(building.kind, "block");
@@ -545,9 +559,20 @@ const spriteHtml = (agent, className = "entity", opts = {}) => {
 
 const renderMap = () => {
   const map = getMap();
+
+  let staticHtml = staticMapHtmlCache.get(map);
+  if (!staticHtml) {
+    staticHtml = {
+      tiles: tileHtml(map),
+      buildings: (map.buildings || []).map(buildingHtml).join(""),
+      props: (map.props || []).map(propHtml).join("")
+    };
+    staticMapHtmlCache.set(map, staticHtml);
+  }
+
   const activeObjective = getActiveObjective();
-  const currentNpcIds = new Set(map.npcs.map((npc) => npc.agentId));
-  const npcHtml = map.npcs.map((npc) => {
+  const currentNpcIds = new Set((map.npcs || []).map((npc) => npc.agentId));
+  const npcHtml = (map.npcs || []).map((npc) => {
     const agent = getAgent(npc.agentId);
     return spriteHtml({ ...agent, x: npc.x, y: npc.y, npcId: npc.id }, "entity", { button: "talk", scale: 0.24 });
   }).join("");
@@ -567,10 +592,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
-        ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticHtml.tiles}
+        ${(map.warps || []).map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
+        ${staticHtml.buildings}
+        ${staticHtml.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
