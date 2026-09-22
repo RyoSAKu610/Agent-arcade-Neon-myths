@@ -494,13 +494,54 @@ const terrainRectHtml = (kind, rect) => (
   `<div class="terrain tile-${kind}" style="--x:${rect.x};--y:${rect.y};--w:${rect.w};--h:${rect.h}"></div>`
 );
 
-const tileHtml = (map) => [
-  terrainRectHtml(map.tiles.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h }),
-  ...map.tiles.water.map((rect) => terrainRectHtml("water", rect)),
-  ...map.tiles.gardens.map((rect) => terrainRectHtml("garden", rect)),
-  ...map.tiles.plaza.map((rect) => terrainRectHtml("plaza", rect)),
-  ...map.tiles.roads.map((rect) => terrainRectHtml("road", rect))
-].join("");
+const mapStaticHtmlCache = new WeakMap();
+
+// OPTIMIZATION: Memoize large, static HTML string chunks (like terrain grids, buildings, props)
+// with a WeakMap keyed by the data object. This eliminates severe CPU and garbage collection overhead
+// from re-generating strings on every frame. Also replaces spread operators and .map().join('') with
+// standard for loops and += string concatenation to avoid intermediate array allocations.
+const getMapStaticHtml = (map) => {
+  let cache = mapStaticHtmlCache.get(map);
+  if (cache) return cache;
+
+  let tiles = terrainRectHtml(map.tiles?.base || "grass", { x: 0, y: 0, w: map.size.w, h: map.size.h });
+
+  const water = map.tiles?.water || [];
+  for (let i = 0; i < water.length; i += 1) {
+    tiles += terrainRectHtml("water", water[i]);
+  }
+
+  const gardens = map.tiles?.gardens || [];
+  for (let i = 0; i < gardens.length; i += 1) {
+    tiles += terrainRectHtml("garden", gardens[i]);
+  }
+
+  const plaza = map.tiles?.plaza || [];
+  for (let i = 0; i < plaza.length; i += 1) {
+    tiles += terrainRectHtml("plaza", plaza[i]);
+  }
+
+  const roads = map.tiles?.roads || [];
+  for (let i = 0; i < roads.length; i += 1) {
+    tiles += terrainRectHtml("road", roads[i]);
+  }
+
+  let buildings = "";
+  const b = map.buildings || [];
+  for (let i = 0; i < b.length; i += 1) {
+    buildings += buildingHtml(b[i]);
+  }
+
+  let props = "";
+  const p = map.props || [];
+  for (let i = 0; i < p.length; i += 1) {
+    props += propHtml(p[i]);
+  }
+
+  cache = { tiles, buildings, props };
+  mapStaticHtmlCache.set(map, cache);
+  return cache;
+};
 
 const buildingHtml = (building) => {
   const kind = classToken(building.kind, "block");
@@ -547,6 +588,7 @@ const renderMap = () => {
   const map = getMap();
   const activeObjective = getActiveObjective();
   const currentNpcIds = new Set(map.npcs.map((npc) => npc.agentId));
+  const staticHtml = getMapStaticHtml(map);
   const npcHtml = map.npcs.map((npc) => {
     const agent = getAgent(npc.agentId);
     return spriteHtml({ ...agent, x: npc.x, y: npc.y, npcId: npc.id }, "entity", { button: "talk", scale: 0.24 });
@@ -567,10 +609,10 @@ const renderMap = () => {
         <div class="map-hint">${activeObjective ? esc(t(activeObjective.textKey)) : esc(t("completed"))}</div>
       </div>
       <div class="world world-${classToken(map.id)}" data-world style="${cameraStyle()}--map-accent:${map.theme.accent};">
-        ${tileHtml(map)}
+        ${staticHtml.tiles}
         ${map.warps.map((warp) => `<div class="warp ${warp.requiredFlag && !hasFlag(warp.requiredFlag) ? "is-locked" : ""}" style="--x:${warp.x};--y:${warp.y};--w:${warp.w};--h:${warp.h}"></div>`).join("")}
-        ${map.buildings.map(buildingHtml).join("")}
-        ${map.props.map(propHtml).join("")}
+        ${staticHtml.buildings}
+        ${staticHtml.props}
         ${state.destination ? `<div class="destination" style="--x:${state.destination.x};--y:${state.destination.y}"></div>` : ""}
         ${marker}
         ${npcHtml}
