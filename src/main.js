@@ -143,7 +143,12 @@ const applyResources = (delta = {}) => {
 };
 
 const rectContains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
-const inAny = (rects = [], x, y) => rects.some((rect) => rectContains(rect, x, y));
+const inAny = (rects = [], x, y) => {
+  for (let i = 0; i < rects.length; i += 1) {
+    if (rectContains(rects[i], x, y)) return true;
+  }
+  return false;
+};
 
 const tileKind = (map, x, y) => {
   if (inAny(map.tiles.roads, x, y)) return "road";
@@ -176,43 +181,60 @@ const isBlocked = (map, x, y) => {
 const buildPath = (map, start, end) => {
   if (start.x === end.x && start.y === end.y) return [];
 
-  // OPTIMIZATION: Use 1D integer index instead of string interpolation for map keys
   const mapWidth = map.size.w;
+  const mapHeight = map.size.h;
   const key = (x, y) => y * mapWidth + x;
 
   const queue = [start];
-  const seen = new Set([key(start.x, start.y)]);
-  const parent = new Map();
+  const maxNodes = mapWidth * mapHeight;
+
+  // OPTIMIZATION: Use flat arrays over Maps/Sets for seen and parent tracking to avoid allocations
+  const seen = new Uint8Array(maxNodes);
+  seen[key(start.x, start.y)] = 1;
+  const parentX = new Int16Array(maxNodes);
+  const parentY = new Int16Array(maxNodes);
 
   // OPTIMIZATION: Flat coordinate arrays instead of object array to avoid closure allocations
   const dirX = [1, -1, 0, 0];
   const dirY = [0, 0, 1, -1];
 
+  let found = false;
   for (let index = 0; index < queue.length; index += 1) {
     const current = queue[index];
-    if (current.x === end.x && current.y === end.y) break;
+    if (current.x === end.x && current.y === end.y) {
+      found = true;
+      break;
+    }
 
     for (let i = 0; i < 4; i += 1) {
       const nx = current.x + dirX[i];
       const ny = current.y + dirY[i];
       const nextKey = key(nx, ny);
 
-      if (seen.has(nextKey) || isBlocked(map, nx, ny)) continue;
+      if (nx < 0 || ny < 0 || nx >= mapWidth || ny >= mapHeight || seen[nextKey]) continue;
 
-      seen.add(nextKey);
-      const next = { x: nx, y: ny };
-      parent.set(nextKey, current);
-      queue.push(next);
+      // Perform block check directly instead of caching the grid, preventing stale dynamic map states
+      if (isBlocked(map, nx, ny)) {
+        seen[nextKey] = 1;
+        continue;
+      }
+
+      seen[nextKey] = 1;
+      parentX[nextKey] = current.x;
+      parentY[nextKey] = current.y;
+      queue.push({ x: nx, y: ny });
     }
   }
 
-  if (!seen.has(key(end.x, end.y))) return [];
+  if (!found) return [];
   const path = [];
-  let cursor = end;
-  while (cursor.x !== start.x || cursor.y !== start.y) {
-    path.unshift(cursor);
-    cursor = parent.get(key(cursor.x, cursor.y));
-    if (!cursor) return [];
+  let cx = end.x;
+  let cy = end.y;
+  while (cx !== start.x || cy !== start.y) {
+    path.unshift({ x: cx, y: cy });
+    const cKey = key(cx, cy);
+    cx = parentX[cKey];
+    cy = parentY[cKey];
   }
   return path;
 };
