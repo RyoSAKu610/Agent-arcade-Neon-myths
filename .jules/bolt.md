@@ -5,3 +5,7 @@
 ## 2024-05-18 - Optimize BFS Algorithm with Flat Coordinates
 **Learning:** In hot path BFS grid traversal, allocating objects inside closures (e.g. `directions.forEach({x, y})`) and creating Map keys via string interpolation (e.g. `${x},${y}`) causes measurable GC pauses. Replacing these with flat directional arrays (`dirX`, `dirY`) and 1D integer indexing (`y * width + x`) doubles performance.
 **Action:** Always prefer 1D integer keys and primitive flat arrays over object allocation and string interpolation in hot loops (like pathfinding).
+
+## 2026-07-31 - Memoize Static HTML in Game Loop
+**Learning:** Re-generating static HTML strings (like terrain grids, buildings, props) on every frame of a game render loop causes severe CPU and GC overhead. Memoizing these static chunks with a `WeakMap` keyed by the map object data drastically improves rendering performance (e.g. from ~250ms down to ~2ms per 10k renders) without causing memory leaks or state inconsistency, provided dynamic interactive elements (like warps with state-dependent classes) are excluded from the cache.
+**Action:** Memoize large static DOM strings (tiles, props, structures) using `WeakMap` in vanilla JS game loops while preserving dynamic entity logic outside the cache.
