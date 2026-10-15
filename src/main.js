@@ -143,21 +143,27 @@ const applyResources = (delta = {}) => {
 };
 
 const rectContains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
-const inAny = (rects = [], x, y) => rects.some((rect) => rectContains(rect, x, y));
+// OPTIMIZATION: Use for loop instead of Array.prototype.some()
+// to avoid closure allocation overhead in hot loop.
+const inAny = (rects, x, y) => {
+  if (!rects) return false;
+  for (let i = 0; i < rects.length; i += 1) {
+    if (rectContains(rects[i], x, y)) return true;
+  }
+  return false;
+};
 
 const tileKind = (map, x, y) => {
-  if (inAny(map.tiles.roads, x, y)) return "road";
-  if (inAny(map.tiles.plaza, x, y)) return "plaza";
-  if (inAny(map.tiles.gardens, x, y)) return "garden";
-  if (inAny(map.tiles.water, x, y)) return "water";
-  return map.tiles.base || "grass";
+  if (inAny(map.tiles?.roads, x, y)) return "road";
+  if (inAny(map.tiles?.plaza, x, y)) return "plaza";
+  if (inAny(map.tiles?.gardens, x, y)) return "garden";
+  if (inAny(map.tiles?.water, x, y)) return "water";
+  return map.tiles?.base || "grass";
 };
 
 const isBlocked = (map, x, y) => {
   if (x < 0 || y < 0 || x >= map.size.w || y >= map.size.h) return true;
 
-  // OPTIMIZATION: Use for loops instead of Array.prototype.some() and closures
-  // to avoid closure allocation overhead in hot loop.
   const warps = map.warps || [];
   for (let i = 0; i < warps.length; i += 1) {
     if (rectContains(warps[i], x, y)) return false;
