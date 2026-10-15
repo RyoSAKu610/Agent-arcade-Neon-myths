@@ -5,3 +5,7 @@
 ## 2024-05-18 - Optimize BFS Algorithm with Flat Coordinates
 **Learning:** In hot path BFS grid traversal, allocating objects inside closures (e.g. `directions.forEach({x, y})`) and creating Map keys via string interpolation (e.g. `${x},${y}`) causes measurable GC pauses. Replacing these with flat directional arrays (`dirX`, `dirY`) and 1D integer indexing (`y * width + x`) doubles performance.
 **Action:** Always prefer 1D integer keys and primitive flat arrays over object allocation and string interpolation in hot loops (like pathfinding).
+
+## 2024-05-24 - Array Iteration over Map Collision
+**Learning:** Checking water array directly avoids massive redundant computations inside tileKind and closure allocations from array methods (.some).
+**Action:** When implementing pathfinding or grid-traversal algorithms, replace generalized map queries with fast-path checks targeting only the relevant blocking arrays (water, buildings).
