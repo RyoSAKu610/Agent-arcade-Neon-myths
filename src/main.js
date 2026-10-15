@@ -143,7 +143,13 @@ const applyResources = (delta = {}) => {
 };
 
 const rectContains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
-const inAny = (rects = [], x, y) => rects.some((rect) => rectContains(rect, x, y));
+// ⚡ Bolt: Use a standard for loop instead of Array.prototype.some to prevent closure allocation overhead in hot loops.
+const inAny = (rects = [], x, y) => {
+  for (let i = 0; i < rects.length; i += 1) {
+    if (rectContains(rects[i], x, y)) return true;
+  }
+  return false;
+};
 
 const tileKind = (map, x, y) => {
   if (inAny(map.tiles.roads, x, y)) return "road";
